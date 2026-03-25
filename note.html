@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PostIt Note</title>
+  <style>
+    /* ------------------------------------------------------------------ */
+    /* Reset & base                                                         */
+    /* ------------------------------------------------------------------ */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      user-select: none;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Colour themes                                                        */
+    /* ------------------------------------------------------------------ */
+    :root {
+      --header-bg:   #f5c842;
+      --body-bg:     #fef08a;
+      --border:      #e5b800;
+      --text:        #333;
+      --placeholder: #aaa;
+      --shadow:      rgba(0,0,0,0.25);
+    }
+
+    body.color-yellow { --header-bg:#f5c842; --body-bg:#fef08a; --border:#e5b800; }
+    body.color-pink   { --header-bg:#f472b6; --body-bg:#fce7f3; --border:#ec4899; }
+    body.color-blue   { --header-bg:#60a5fa; --body-bg:#dbeafe; --border:#3b82f6; }
+    body.color-green  { --header-bg:#4ade80; --body-bg:#dcfce7; --border:#22c55e; }
+    body.color-purple { --header-bg:#c084fc; --body-bg:#f3e8ff; --border:#a855f7; }
+
+    /* ------------------------------------------------------------------ */
+    /* Note card                                                            */
+    /* ------------------------------------------------------------------ */
+    .note-card {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      background: var(--body-bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      box-shadow:
+        2px 2px 6px var(--shadow),
+        4px 6px 16px rgba(0,0,0,0.15),
+        inset 0 -1px 0 rgba(0,0,0,0.06);
+      overflow: hidden;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Header / drag region                                                 */
+    /* ------------------------------------------------------------------ */
+    .note-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 6px 0 8px;
+      height: 32px;
+      flex-shrink: 0;
+      background: var(--header-bg);
+      border-bottom: 1px solid var(--border);
+      -webkit-app-region: drag;
+      cursor: grab;
+      gap: 4px;
+    }
+
+    .note-header:active {
+      cursor: grabbing;
+    }
+
+    /* Buttons inside the drag region must opt out */
+    .note-header button,
+    .note-header .color-picker {
+      -webkit-app-region: no-drag;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Color picker dots                                                    */
+    /* ------------------------------------------------------------------ */
+    .color-picker {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .color-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.5);
+      cursor: pointer;
+      transition: transform 0.1s, border-color 0.1s;
+      flex-shrink: 0;
+    }
+
+    .color-dot:hover {
+      transform: scale(1.2);
+    }
+
+    .color-dot.active {
+      border-color: rgba(0,0,0,0.4);
+      transform: scale(1.15);
+    }
+
+    .color-dot[data-color="yellow"] { background: #f5c842; }
+    .color-dot[data-color="pink"]   { background: #f472b6; }
+    .color-dot[data-color="blue"]   { background: #60a5fa; }
+    .color-dot[data-color="green"]  { background: #4ade80; }
+    .color-dot[data-color="purple"] { background: #c084fc; }
+
+    /* ------------------------------------------------------------------ */
+    /* Header action buttons                                                */
+    /* ------------------------------------------------------------------ */
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .btn-icon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border: none;
+      border-radius: 3px;
+      background: transparent;
+      cursor: pointer;
+      color: rgba(0,0,0,0.55);
+      font-size: 14px;
+      line-height: 1;
+      transition: background 0.12s, color 0.12s;
+      padding: 0;
+    }
+
+    .btn-icon:hover {
+      background: rgba(0,0,0,0.12);
+      color: rgba(0,0,0,0.85);
+    }
+
+    .btn-icon.btn-delete:hover {
+      background: rgba(200,0,0,0.15);
+      color: #c00;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Textarea                                                             */
+    /* ------------------------------------------------------------------ */
+    .note-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 8px;
+      overflow: hidden;
+    }
+
+    .note-textarea {
+      flex: 1;
+      width: 100%;
+      resize: none;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.55;
+      padding: 2px 4px;
+      overflow-y: auto;
+      user-select: text;
+      -webkit-app-region: no-drag;
+      caret-color: #555;
+    }
+
+    .note-textarea::placeholder {
+      color: var(--placeholder);
+      font-style: italic;
+    }
+
+    /* Custom scrollbar */
+    .note-textarea::-webkit-scrollbar {
+      width: 4px;
+    }
+    .note-textarea::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .note-textarea::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 2px;
+      opacity: 0.5;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Footer / resize handle hint                                          */
+    /* ------------------------------------------------------------------ */
+    .note-footer {
+      height: 12px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 4px 2px;
+      -webkit-app-region: no-drag;
+    }
+
+    .resize-grip {
+      width: 10px;
+      height: 10px;
+      opacity: 0.3;
+      cursor: se-resize;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Cpath d='M9 1L1 9M9 5L5 9M9 9L9 9' stroke='%23333' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: center;
+    }
+  </style>
+</head>
+<body class="color-yellow">
+
+  <div class="note-card">
+
+    <!-- Header -->
+    <div class="note-header">
+
+      <!-- Color picker -->
+      <div class="color-picker" title="Change color">
+        <div class="color-dot active" data-color="yellow" title="Yellow"></div>
+        <div class="color-dot"       data-color="pink"   title="Pink"></div>
+        <div class="color-dot"       data-color="blue"   title="Blue"></div>
+        <div class="color-dot"       data-color="green"  title="Green"></div>
+        <div class="color-dot"       data-color="purple" title="Purple"></div>
+      </div>
+
+      <!-- Action buttons -->
+      <div class="header-actions">
+        <button class="btn-icon btn-new"    title="New note">
+          <!-- Plus icon -->
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+               fill="none" stroke="currentColor" stroke-width="2.5"
+               stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+        <button class="btn-icon btn-delete" title="Delete note">
+          <!-- Trash icon -->
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24"
+               fill="none" stroke="currentColor" stroke-width="2.5"
+               stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6M14 11v6"/>
+            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+          </svg>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- Note body -->
+    <div class="note-body">
+      <textarea
+        class="note-textarea"
+        placeholder="Type your note here…"
+        spellcheck="true"
+      ></textarea>
+    </div>
+
+    <!-- Footer resize grip -->
+    <div class="note-footer">
+      <div class="resize-grip"></div>
+    </div>
+
+  </div>
+
+  <script>
+    // -----------------------------------------------------------------------
+    // State
+    // -----------------------------------------------------------------------
+    let noteId = null;
+    let saveTimer = null;
+
+    const textarea   = document.querySelector('.note-textarea');
+    const colorDots  = document.querySelectorAll('.color-dot');
+    const btnNew     = document.querySelector('.btn-new');
+    const btnDelete  = document.querySelector('.btn-delete');
+
+    // -----------------------------------------------------------------------
+    // Init – receive note data from main process
+    // -----------------------------------------------------------------------
+    window.postit.onInit(({ id, color, content }) => {
+      noteId = id;
+      textarea.value = content || '';
+
+      applyColor(color || 'yellow', false);
+      textarea.focus();
+      // Move cursor to end
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    });
+
+    // -----------------------------------------------------------------------
+    // Color
+    // -----------------------------------------------------------------------
+    function applyColor(color, notify = true) {
+      document.body.className = `color-${color}`;
+      colorDots.forEach(dot => {
+        dot.classList.toggle('active', dot.dataset.color === color);
+      });
+      if (notify && noteId) {
+        window.postit.updateColor(noteId, color);
+      }
+    }
+
+    colorDots.forEach(dot => {
+      dot.addEventListener('click', () => applyColor(dot.dataset.color));
+    });
+
+    // -----------------------------------------------------------------------
+    // Content autosave (debounced 400 ms)
+    // -----------------------------------------------------------------------
+    textarea.addEventListener('input', () => {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        if (noteId) {
+          window.postit.updateContent(noteId, textarea.value);
+        }
+      }, 400);
+    });
+
+    // Also save immediately on blur
+    textarea.addEventListener('blur', () => {
+      clearTimeout(saveTimer);
+      if (noteId) {
+        window.postit.updateContent(noteId, textarea.value);
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // Delete
+    // -----------------------------------------------------------------------
+    btnDelete.addEventListener('click', () => {
+      if (noteId) {
+        window.postit.deleteNote(noteId);
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // New note
+    // -----------------------------------------------------------------------
+    btnNew.addEventListener('click', () => {
+      window.postit.newNote();
+    });
+
+    // -----------------------------------------------------------------------
+    // Keyboard shortcuts
+    // -----------------------------------------------------------------------
+    document.addEventListener('keydown', (e) => {
+      // Ctrl+N → new note
+      if (e.ctrlKey && e.key === 'n') {
+        e.preventDefault();
+        window.postit.newNote();
+      }
+      // Ctrl+W / Delete key in header → delete note
+      if (e.ctrlKey && e.key === 'w') {
+        e.preventDefault();
+        if (noteId) window.postit.deleteNote(noteId);
+      }
+    });
+  </script>
+</body>
+</html>
